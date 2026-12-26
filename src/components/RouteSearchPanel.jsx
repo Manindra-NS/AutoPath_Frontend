@@ -37,7 +37,6 @@ export default function RouteSearchPanel() {
     setShowStandModal
   } = useTransit();
 
-  const [fareModalOpen, setFareModalOpen] = useState(false);
   const [activeAutocomplete, setActiveAutocomplete] = useState(null); // 'from' | 'to' | null
 
   // Autocomplete state for each field
@@ -405,7 +404,7 @@ export default function RouteSearchPanel() {
           {renderAutocompleteDropdown('to')}
         </div>
 
-        {/* Action Buttons: Find Routes & Fare Estimator */}
+        {/* Action Button: Find Routes */}
         <div className="search-actions-row">
           <button
             className="btn-find-routes"
@@ -419,14 +418,6 @@ export default function RouteSearchPanel() {
               <Search size={15} />
             )}
             <span>{isLoadingRoutes ? 'Searching Corridors...' : t.findRoutesBtn}</span>
-          </button>
-          <button
-            className="btn-fare-estimator"
-            onClick={() => setFareModalOpen(!fareModalOpen)}
-            id="btn-fare-estimator"
-          >
-            <span>₹</span>
-            <span>{t.fareEstimatorBtn}</span>
           </button>
         </div>
       </div>
@@ -470,31 +461,6 @@ export default function RouteSearchPanel() {
               <RefreshCw size={12} />
               Retry Search
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* Fare Estimator Quick Calculator Drawer if toggled */}
-      {fareModalOpen && (
-        <div
-          style={{
-            background: '#F0FDF4',
-            border: '1px solid #BBF7D0',
-            borderRadius: '10px',
-            padding: '12px',
-            fontSize: '12px'
-          }}
-        >
-          <div style={{ fontWeight: 800, color: '#166534', marginBottom: '4px' }}>
-            Kolkata Shared Auto Fare Formula (Govt Gazetted)
-          </div>
-          <p style={{ color: '#374151', marginBottom: '6px' }}>
-            Base fare: ₹12 for first 2 km, then ₹2.50 per km. Fixed union stops may have
-            standard rounded brackets (e.g. Ruby to Gariahat is ₹16 - ₹18 fixed per passenger).
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-            <span>Single Seat Share: ₹16</span>
-            <span style={{ color: '#15803d' }}>Full Auto Reserve (4 seats): ~₹64 - ₹70</span>
           </div>
         </div>
       )}

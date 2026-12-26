@@ -14,21 +14,21 @@ export default function OfflineFallbackMap() {
   } = useTransit();
 
   // Schematic coordinate mappings for SVG view (normalized 0-800, 0-600)
-  const standSvgPositions = {
-    'ruby-more': { x: 620, y: 280, label: 'Ruby More (রুবি মোড়)', code: 'RUBY' },
-    'gariahat': { x: 300, y: 280, label: 'Gariahat (গড়িয়াহাট)', code: 'GARIAHAT' },
-    'jadavpur-8b': { x: 340, y: 440, label: 'Jadavpur 8B (৮বি)', code: '8B' },
-    'garia-metro': { x: 420, y: 550, label: 'Garia Metro (কবি নজরুল)', code: 'GARIA' },
-    'chowbaga': { x: 740, y: 240, label: 'Chowbaga (চৌবাগা)', code: 'CHOWBAGA' },
-    'ballygunge-phari': { x: 310, y: 180, label: 'Ballygunge Phari', code: 'PHARI' }
-  };
+  // const standSvgPositions = {
+  //   'ruby-more': { x: 620, y: 280, label: 'Ruby More (রুবি মোড়)', code: 'RUBY' },
+  //   'gariahat': { x: 300, y: 280, label: 'Gariahat (গড়িয়াহাট)', code: 'GARIAHAT' },
+  //   'jadavpur-8b': { x: 340, y: 440, label: 'Jadavpur 8B (৮বি)', code: '8B' },
+  //   'garia-metro': { x: 420, y: 550, label: 'Garia Metro (কবি নজরুল)', code: 'GARIA' },
+  //   'chowbaga': { x: 740, y: 240, label: 'Chowbaga (চৌবাগা)', code: 'CHOWBAGA' },
+  //   'ballygunge-phari': { x: 310, y: 180, label: 'Ballygunge Phari', code: 'PHARI' }
+  // };
 
-  const intermediateStopsSvg = [
-    { x: 530, y: 280, name: 'Acropolis Mall', km: '1.1 km' },
-    { x: 450, y: 280, name: 'Kasba Thana', km: '2.3 km' },
-    { x: 390, y: 280, name: 'Bijan Setu', km: '3.1 km' },
-    { x: 340, y: 280, name: 'Ballygunge Stn', km: '3.7 km' }
-  ];
+  // const intermediateStopsSvg = [
+  //   { x: 530, y: 280, name: 'Acropolis Mall', km: '1.1 km' },
+  //   { x: 450, y: 280, name: 'Kasba Thana', km: '2.3 km' },
+  //   { x: 390, y: 280, name: 'Bijan Setu', km: '3.1 km' },
+  //   { x: 340, y: 280, name: 'Ballygunge Stn', km: '3.7 km' }
+  // ];
 
   return (
     <div

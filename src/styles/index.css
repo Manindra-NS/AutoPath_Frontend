@@ -1214,11 +1214,12 @@ input, select {
 
 .search-actions-row {
   display: flex;
-  gap: 8px;
+  width: 100%;
 }
 
 .btn-find-routes {
   flex: 1;
+  width: 100%;
   background: var(--brand-green);
   color: #FFFFFF;
   font-size: 13px;
@@ -1233,23 +1234,6 @@ input, select {
 
 .btn-find-routes:hover {
   background: var(--brand-green-hover);
-}
-
-.btn-fare-estimator {
-  background: #FFFFFF;
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  font-size: 13px;
-  font-weight: 600;
-  padding: 10px 14px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.btn-fare-estimator:hover {
-  background: #F8FAFC;
 }
 
 /* Recognized Stands Dropdown / List */

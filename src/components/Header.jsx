@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTransit } from '../context/TransitContext';
-import { Map, Search, SlidersHorizontal, User, PlusCircle } from 'lucide-react';
+import { Map, Search, User, PlusCircle } from 'lucide-react';
 
 export default function Header() {
   const {
@@ -14,9 +14,6 @@ export default function Header() {
 
   const handleTabClick = (tab) => {
     setActiveTab(tab);
-    if (tab === 'preferences') {
-      setShowPreferencesModal(true);
-    }
   };
 
   return (
@@ -66,15 +63,6 @@ export default function Header() {
           >
             <PlusCircle size={15} />
             <span>Contribute</span>
-          </button>
-
-          <button
-            className={`nav-tab-btn ${activeTab === 'preferences' ? 'active' : ''}`}
-            onClick={() => handleTabClick('preferences')}
-            id="tab-preferences"
-          >
-            <SlidersHorizontal size={15} />
-            <span>{t.navPreferences}</span>
           </button>
         </nav>
 
@@ -144,14 +132,6 @@ export default function Header() {
         >
           <PlusCircle size={18} />
           <span>Contribute</span>
-        </button>
-
-        <button
-          className={`mobile-nav-item ${activeTab === 'preferences' ? 'active' : ''}`}
-          onClick={() => handleTabClick('preferences')}
-        >
-          <SlidersHorizontal size={18} />
-          <span>{t.navPreferences}</span>
         </button>
       </nav>
     </>

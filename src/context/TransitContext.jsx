@@ -10,7 +10,7 @@ export function TransitProvider({ children }) {
     return localStorage.getItem('autopath_lang') || 'en';
   });
 
-  const [activeTab, setActiveTab] = useState('map'); // 'map' | 'search' | 'stands' | 'preferences'
+  const [activeTab, setActiveTab] = useState('map'); // 'map' | 'search' | 'contribute'
   
   // Stands & Routes data loaded from service
   const [stands, setStands] = useState([]);

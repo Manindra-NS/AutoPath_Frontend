@@ -40,16 +40,6 @@ function MainApp() {
           </>
         )}
 
-        {/* If Preferences active as tab */}
-        {activeTab === 'preferences' && (
-          <>
-            <InteractiveMapPanel />
-            <div style={{ flex: 1, position: 'relative', height: '100%' }}>
-              <MapView />
-            </div>
-          </>
-        )}
-
         {/* If Contribute mode */}
         {activeTab === 'contribute' && (
           <ContributePanel />
