@@ -17,7 +17,9 @@ import {
   Navigation,
   AlertTriangle,
   Loader,
-  Info
+  Info,
+  LocateFixed,
+  RotateCcw
 } from 'lucide-react';
 import OfflineFallbackMap from './OfflineFallbackMap';
 import { cleanStopName, isRegularAutoStand, formatStoppageLabel } from '../services/routeNormalizer';
@@ -43,7 +45,8 @@ export default function MapView() {
   const layersGroupRef = useRef({
     stands: L.layerGroup(),
     corridors: L.layerGroup(),
-    stops: L.layerGroup()
+    stops: L.layerGroup(),
+    nearby: L.layerGroup()
   });
 
   const [tileError, setTileError] = useState(false);
@@ -72,7 +75,11 @@ export default function MapView() {
     t,
     isLoadingRouteDetail,
     routeError,
-    setRouteError
+    setRouteError,
+    nearbyState,
+    isNearbyPanelOpen,
+    findNearbyAutos,
+    clearNearbyDiscovery
   } = useTransit();
 
   /**
@@ -168,6 +175,7 @@ export default function MapView() {
     layersGroupRef.current.corridors.addTo(map);
     layersGroupRef.current.stops.addTo(map);
     layersGroupRef.current.stands.addTo(map);
+    layersGroupRef.current.nearby.addTo(map);
 
     // Dynamic zoom monitoring for label visibility
     const handleZoomChange = () => {
@@ -201,13 +209,78 @@ export default function MapView() {
     const map = mapInstanceRef.current;
     if (!map || isOffline || tileError) return;
 
-    const { stands: standGroup, corridors: corridorGroup, stops: stopGroup } =
+    const { stands: standGroup, corridors: corridorGroup, stops: stopGroup, nearby: nearbyGroup } =
       layersGroupRef.current;
 
     // Clear previous elements
     standGroup.clearLayers();
     corridorGroup.clearLayers();
     stopGroup.clearLayers();
+    nearbyGroup.clearLayers();
+
+    // 0. Draw User Location & 100m Radius Circle (if nearby discovery is active)
+    if (nearbyState?.userLocation) {
+      const { lat, lng } = nearbyState.userLocation;
+      const radiusMeters = nearbyState.radius || 100;
+
+      L.circle([lat, lng], {
+        radius: radiusMeters,
+        color: '#0D5C3A',
+        fillColor: '#22C55E',
+        fillOpacity: 0.12,
+        weight: 1.5,
+        dashArray: '4, 4',
+        interactive: false
+      }).addTo(nearbyGroup);
+
+      const userLocIcon = L.divIcon({
+        className: 'user-location-marker-node',
+        html: `
+          <div class="user-location-pin">
+            <div class="user-location-pulse"></div>
+            <div class="user-location-core"></div>
+          </div>
+        `,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+
+      const userMarker = L.marker([lat, lng], {
+        icon: userLocIcon,
+        zIndexOffset: 1200
+      }).addTo(nearbyGroup);
+
+      userMarker.bindTooltip(
+        `<strong>${t.nearbyYourLocation || 'Your location'}</strong>`,
+        { direction: 'top', offset: [0, -10] }
+      );
+
+      // Highlight nearest point on the selected nearby corridor if backend returned one
+      const selectedNearbyMatch = selectedRoute && Array.isArray(nearbyState.routes)
+        ? nearbyState.routes.find((r) => r.id === selectedRoute.id)
+        : null;
+      if (selectedNearbyMatch?.nearestPoint) {
+        const nearestIcon = L.divIcon({
+          className: 'nearby-nearest-point-node',
+          html: '<div class="nearby-nearest-point-dot"></div>',
+          iconSize: [14, 14],
+          iconAnchor: [7, 7]
+        });
+
+        const nearestMarker = L.marker(selectedNearbyMatch.nearestPoint, {
+          icon: nearestIcon,
+          zIndexOffset: 1150
+        }).addTo(nearbyGroup);
+
+        const distText = typeof selectedNearbyMatch.corridorDistanceMeters === 'number'
+          ? ` (${Math.round(selectedNearbyMatch.corridorDistanceMeters)} m)`
+          : '';
+        nearestMarker.bindTooltip(
+          `<strong>${t.nearbyNearestPointLabel || 'Nearest point on route'}</strong>${distText}`,
+          { direction: 'top', offset: [0, -8] }
+        );
+      }
+    }
 
     // 1. Draw Corridors (if layer enabled)
     if (layers.corridors) {
@@ -444,8 +517,22 @@ export default function MapView() {
     isOffline,
     tileError,
     setSelectedRouteId,
-    mapZoom
+    mapZoom,
+    nearbyState,
+    t
   ]);
+
+  // Center map on user's 100m radius when nearby search completes (and no route is active)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || isOffline || tileError) return;
+    if (!nearbyState?.userLocation || selectedRoute) return;
+
+    const { lat, lng } = nearbyState.userLocation;
+    const radiusMeters = nearbyState.radius || 100;
+    const circleBounds = L.latLng(lat, lng).toBounds(radiusMeters * 2.4);
+    map.fitBounds(circleBounds, { padding: [60, 60], maxZoom: 17, animate: true });
+  }, [nearbyState?.userLocation, nearbyState?.radius, selectedRoute, isOffline, tileError]);
 
   // Pan/zoom map to fit route geometry or stops
   useEffect(() => {
@@ -804,6 +891,76 @@ export default function MapView() {
           </div>
         </div>
       )}
+
+      {/* Lower-Right Nearby Auto Discovery Card */}
+      {(() => {
+        const isBusy = nearbyState?.status === 'locating' || nearbyState?.status === 'loading';
+        const hasActiveNearby = Boolean(nearbyState?.userLocation || isNearbyPanelOpen);
+
+        return (
+          <div className="nearby-discovery-card" id="nearby-discovery-card">
+            <div className="nearby-card-header">
+              <div className="nearby-card-title-row">
+                <span className="nearby-card-icon-badge" aria-hidden="true">
+                  <LocateFixed size={14} />
+                </span>
+                <span className="nearby-card-title">{t.nearbyCardTitle}</span>
+              </div>
+              {hasActiveNearby && (
+                <button
+                  type="button"
+                  className="nearby-card-clear-btn"
+                  onClick={clearNearbyDiscovery}
+                  title={t.nearbyClearBtn}
+                  aria-label={t.nearbyClearBtn}
+                  id="btn-clear-nearby-card"
+                >
+                  <X size={13} />
+                  <span>{t.nearbyClearBtn}</span>
+                </button>
+              )}
+            </div>
+
+            <p className="nearby-card-desc">{t.nearbyCardDesc}</p>
+
+            {nearbyState?.status === 'error' && nearbyState?.error?.message && (
+              <div className="nearby-card-error" role="alert">
+                <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: '1px' }} />
+                <span>{nearbyState.error.message}</span>
+              </div>
+            )}
+
+            <div className="nearby-card-actions">
+              <button
+                type="button"
+                className="btn-find-nearby-autos"
+                onClick={findNearbyAutos}
+                disabled={isBusy}
+                id="btn-find-nearby-autos"
+              >
+                {isBusy ? (
+                  <>
+                    <Loader size={15} className="animate-spin" />
+                    <span>
+                      {nearbyState.status === 'locating' ? t.nearbyLocating : t.nearbySearching}
+                    </span>
+                  </>
+                ) : nearbyState?.status === 'error' ? (
+                  <>
+                    <RotateCcw size={15} />
+                    <span>{t.nearbyRetryBtn}</span>
+                  </>
+                ) : (
+                  <>
+                    <LocateFixed size={15} />
+                    <span>{t.findNearbyAutosBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Floating Bottom Stand Badge (Only if active) */}
       {showBottomToast && selectedStand && isStandPanelOpen && (

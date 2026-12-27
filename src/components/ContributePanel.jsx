@@ -5,9 +5,11 @@ import {
   X, Eye, Crosshair, ArrowLeftRight, ArrowRight
 } from 'lucide-react';
 import { useTransit } from '../context/TransitContext';
-import { apiClient } from '../services/apiClient';
+import { useAuth } from '../context/AuthContext';
+import { apiClient, ApiError } from '../services/apiClient';
 import { ENDPOINTS } from '../services/apiConfig';
 import ContributeMap from './ContributeMap';
+import GoogleLogo from './GoogleLogo';
 
 /**
  * Debounce delay for autocomplete API calls (ms).
@@ -23,7 +25,18 @@ const AUTOCOMPLETE_DEBOUNCE_MS = 300;
  * Step 4: Submission Result
  */
 export default function ContributePanel() {
-  const { searchLocations } = useTransit();
+  const { searchLocations, t } = useTransit();
+  const {
+    isAuthenticated,
+    isSigningIn,
+    requireContributionAuth,
+    googleAuthEnabled,
+    signInWithGoogle,
+    handleBackendAuthRequired,
+  } = useAuth();
+
+  // Tracks when the backend/feature-flag requests sign-in before submission
+  const [authPromptMode, setAuthPromptMode] = useState(null); // null | 'required' | 'expired'
 
   // ─── Step tracking ───
   const [currentStep, setCurrentStep] = useState(1);
@@ -337,6 +350,14 @@ export default function ContributePanel() {
   const handleSubmit = async () => {
     if (!canProceedStep2) return;
 
+    // Frontend safety check before submission — backend remains authoritative
+    if (requireContributionAuth && !isAuthenticated) {
+      setAuthPromptMode('required');
+      await handleBackendAuthRequired({ wasAuthenticated: false });
+      return;
+    }
+
+    setAuthPromptMode(null);
     setIsSubmitting(true);
     setSubmissionResult(null);
 
@@ -352,6 +373,30 @@ export default function ContributePanel() {
       });
       setCurrentStep(4);
     } catch (err) {
+      const errCode = err?.data?.code || err?.data?.error || '';
+      const isAuthRejection =
+        err instanceof ApiError && (
+          err.status === 401 ||
+          errCode === 'AUTH_REQUIRED_FOR_CONTRIBUTIONS' ||
+          (typeof err.message === 'string' && err.message.includes('AUTH_REQUIRED_FOR_CONTRIBUTIONS')) ||
+          (err.status === 403 && (
+            errCode === 'AUTH_REQUIRED' ||
+            err.data?.auth_required === true ||
+            err.data?.requireAuth === true ||
+            !isAuthenticated
+          ))
+        );
+
+      if (isAuthRejection) {
+        const wasAuthenticated = isAuthenticated;
+        await handleBackendAuthRequired({
+          wasAuthenticated,
+          message: wasAuthenticated ? null : err.message || null,
+        });
+        setAuthPromptMode(wasAuthenticated ? 'expired' : 'required');
+        return;
+      }
+
       setSubmissionResult({
         success: false,
         error: err.message || 'Failed to submit contribution. Please try again.',
@@ -377,6 +422,7 @@ export default function ContributePanel() {
     setSelectionMode(null);
     setShowGuide(true);
     setSubmissionResult(null);
+    setAuthPromptMode(null);
     setAttemptedStep2Next(false);
   };
 
@@ -1068,6 +1114,41 @@ export default function ContributePanel() {
                   ))}
                 </div>
               </div>
+
+              {/* Friendly sign-in prompt shown only when backend requires auth for submission */}
+              {(!isAuthenticated && (requireContributionAuth || authPromptMode)) && (
+                <div className="contribute-auth-prompt" role="alert">
+                  <div className="contribute-auth-prompt-header">
+                    <AlertTriangle size={16} className="contribute-auth-prompt-icon" />
+                    <span className="contribute-auth-prompt-title">
+                      {t.authContributionRequiredTitle}
+                    </span>
+                  </div>
+                  <p className="contribute-auth-prompt-desc">
+                    {authPromptMode === 'expired'
+                      ? t.authContributionSessionExpiredDesc
+                      : t.authContributionRequiredDesc}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-continue-google contribute-auth-prompt-btn"
+                    onClick={() => signInWithGoogle({ returnTab: 'contribute' })}
+                    disabled={isSigningIn || !googleAuthEnabled}
+                  >
+                    {isSigningIn ? (
+                      <>
+                        <Loader size={15} className="contribute-spinner" />
+                        <span>{t.authRedirectingGoogle}</span>
+                      </>
+                    ) : (
+                      <>
+                        <GoogleLogo size={17} />
+                        <span>{t.authContinueGoogle}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
 
               {/* Actions */}
               <div className="contribute-step-actions contribute-review-actions">

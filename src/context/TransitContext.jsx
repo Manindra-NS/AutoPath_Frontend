@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { transitService } from '../services/transitService';
+import { transitService, isValidRealId } from '../services/transitService';
 import { translations } from '../data/translations';
 import { isRegularAutoStand } from '../services/routeNormalizer';
 
@@ -58,6 +58,17 @@ export function TransitProvider({ children }) {
   const [hoveredStop, setHoveredStop] = useState(null);
   const [isOffline, setIsOffline] = useState(false);
 
+  // Ephemeral nearby auto-discovery state (never persisted, logged, or contributed)
+  const [nearbyState, setNearbyState] = useState({
+    status: 'idle', // 'idle' | 'locating' | 'loading' | 'success' | 'empty' | 'error'
+    userLocation: null, // { lat, lng }
+    radius: 100,
+    routes: [],
+    stands: [],
+    error: null // { code, message }
+  });
+  const [isNearbyPanelOpen, setIsNearbyPanelOpen] = useState(false);
+
   // Sync language with localStorage
   useEffect(() => {
     localStorage.setItem('autopath_lang', language);
@@ -101,9 +112,9 @@ export function TransitProvider({ children }) {
     loadStands();
   }, [loadStands]);
 
-  // 2. Load routes for selected stand
+  // 2. Load routes for selected stand (skip synthetic IDs like 'nearby')
   const loadStandRoutes = useCallback(async (standId) => {
-    if (!standId) {
+    if (!isValidRealId(standId)) {
       setStandRoutes([]);
       return;
     }
@@ -127,7 +138,7 @@ export function TransitProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (selectedStandId) {
+    if (isValidRealId(selectedStandId)) {
       loadStandRoutes(selectedStandId);
     }
   }, [selectedStandId, loadStandRoutes]);
@@ -224,7 +235,12 @@ export function TransitProvider({ children }) {
 
   // Selected route resolves to full detail from backend
   const fallbackRoute = selectedRouteId
-    ? (standRoutes.find(r => r.id === selectedRouteId) || searchResults.find(r => r.id === selectedRouteId) || null)
+    ? (
+      standRoutes.find(r => r.id === selectedRouteId) ||
+      searchResults.find(r => r.id === selectedRouteId) ||
+      nearbyState.routes.find(r => r.id === selectedRouteId) ||
+      null
+    )
     : null;
 
   const selectedRoute = (selectedRouteId && selectedRouteDetail && selectedRouteDetail.id === selectedRouteId)
@@ -233,6 +249,8 @@ export function TransitProvider({ children }) {
 
   // Stand Selection Handler (called when user clicks an auto stand marker on map)
   const handleSelectStand = async (standId) => {
+    if (!isValidRealId(standId)) return;
+    setIsNearbyPanelOpen(false);
     setSelectedStandIdState(standId);
     setIsStandPanelOpen(true);
     setSelectedRouteIdState(null);
@@ -282,8 +300,11 @@ export function TransitProvider({ children }) {
     }
     setSelectedRouteIdState(routeId);
     setIsStandPanelOpen(true);
-    const route = searchResults.find(r => r.id === routeId) || standRoutes.find(r => r.id === routeId);
-    if (route && route.originStandId) {
+    const route =
+      searchResults.find(r => r.id === routeId) ||
+      standRoutes.find(r => r.id === routeId) ||
+      nearbyState.routes.find(r => r.id === routeId);
+    if (route && isValidRealId(route.originStandId)) {
       setSelectedStandIdState(route.originStandId);
     }
   };
@@ -313,6 +334,144 @@ export function TransitProvider({ children }) {
       [layerName]: !prev[layerName]
     }));
   };
+
+  // Nearby auto-discovery (100m radius, triggered only by explicit user click)
+  const findNearbyAutos = useCallback(() => {
+    const currentT = translations[language] || translations.en;
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      const hostname = window.location.hostname;
+      if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+        setNearbyState({
+          status: 'error',
+          userLocation: null,
+          radius: 100,
+          routes: [],
+          stands: [],
+          error: { code: 'insecure_context', message: currentT.nearbyErrInsecure }
+        });
+        return;
+      }
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setNearbyState({
+        status: 'error',
+        userLocation: null,
+        radius: 100,
+        routes: [],
+        stands: [],
+        error: { code: 'unsupported', message: currentT.nearbyErrUnsupported }
+      });
+      return;
+    }
+
+    setNearbyState((prev) => ({
+      ...prev,
+      status: 'locating',
+      error: null
+    }));
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+
+        setNearbyState((prev) => ({
+          ...prev,
+          status: 'loading',
+          userLocation: { lat, lng },
+          radius: 100,
+          error: null
+        }));
+
+        const res = await transitService.findNearbyAutos({ lat, lng, radius: 100 });
+        if (!res.success) {
+          setNearbyState((prev) => ({
+            ...prev,
+            status: 'error',
+            routes: [],
+            stands: [],
+            error: {
+              code: 'api_error',
+              message: res.error || currentT.nearbyErrGeneric
+            }
+          }));
+          setIsStandPanelOpen(false);
+          setIsNearbyPanelOpen(true);
+          return;
+        }
+
+        const routes = Array.isArray(res.routes) ? res.routes : [];
+        const standsList = Array.isArray(res.stands) ? res.stands : [];
+
+        setNearbyState({
+          status: routes.length === 0 && standsList.length === 0 ? 'empty' : 'success',
+          userLocation: { lat, lng },
+          radius: 100,
+          routes,
+          stands: standsList,
+          error: null
+        });
+        setIsStandPanelOpen(false);
+        setIsNearbyPanelOpen(true);
+      },
+      (geoError) => {
+        let code = 'unknown';
+        let message = currentT.nearbyErrGeneric;
+
+        if (geoError.code === 1) {
+          code = 'permission_denied';
+          message = currentT.nearbyErrPermissionDenied;
+        } else if (geoError.code === 2) {
+          code = 'position_unavailable';
+          message = currentT.nearbyErrUnavailable;
+        } else if (geoError.code === 3) {
+          code = 'timeout';
+          message = currentT.nearbyErrTimeout;
+        }
+
+        setNearbyState((prev) => ({
+          ...prev,
+          status: 'error',
+          error: { code, message }
+        }));
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0
+      }
+    );
+  }, [language]);
+
+  const clearNearbyDiscovery = useCallback(() => {
+    setNearbyState({
+      status: 'idle',
+      userLocation: null,
+      radius: 100,
+      routes: [],
+      stands: [],
+      error: null
+    });
+    setIsNearbyPanelOpen(false);
+  }, []);
+
+  const selectNearbyRoute = useCallback((route) => {
+    if (!route || !isValidRealId(route.id)) return;
+
+    // Do NOT require or look up a nearby stand ID (avoids synthetic 'nearby' lookups).
+    // Keep the user marker, 100 m circle, and nearby panel visible while highlighting the corridor.
+    setSelectedStandIdState(null);
+    setSelectedRouteIdState(route.id);
+    setIsStandPanelOpen(false);
+    setIsNearbyPanelOpen(true);
+  }, []);
+
+  const selectNearbyStand = useCallback((stand) => {
+    if (!isValidRealId(stand?.id)) return;
+    handleSelectStand(stand.id);
+  }, [handleSelectStand]);
 
   const effectiveOffline = isOffline || systemState === 'E';
 
@@ -385,6 +544,13 @@ export function TransitProvider({ children }) {
         setShowPreferencesModal,
         hoveredStop,
         setHoveredStop,
+        nearbyState,
+        isNearbyPanelOpen,
+        setIsNearbyPanelOpen,
+        findNearbyAutos,
+        clearNearbyDiscovery,
+        selectNearbyRoute,
+        selectNearbyStand,
         isOffline: effectiveOffline,
         setIsOffline
       }}

@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { useTransit } from '../context/TransitContext';
-import { Map, Search, User, PlusCircle } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { Map, Search, User, PlusCircle, Loader2 } from 'lucide-react';
+import AccountMenu from './AccountMenu';
 
 export default function Header() {
   const {
@@ -9,12 +11,25 @@ export default function Header() {
     t,
     activeTab,
     setActiveTab,
-    setShowPreferencesModal
   } = useTransit();
+
+  const {
+    user,
+    isAuthenticated,
+    isAuthLoading,
+    isAccountMenuOpen,
+    toggleAccountMenu,
+  } = useAuth();
+
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
+  const accountBtnRef = useRef(null);
+  const showHeaderAvatar = Boolean(user?.avatarUrl && failedAvatarUrl !== user.avatarUrl);
 
   const handleTabClick = (tab) => {
     setActiveTab(tab);
   };
+
+  const userInitial = (user?.name || user?.email || 'U').trim().charAt(0).toUpperCase();
 
   return (
     <>
@@ -96,15 +111,43 @@ export default function Header() {
             </button>
           </div>
 
-          {/* Profile Circle Button */}
-          <button
-            className="user-profile-btn"
-            title="Transit Profile & Settings"
-            onClick={() => setShowPreferencesModal(true)}
-            id="btn-profile-preferences"
-          >
-            <User size={18} />
-          </button>
+          {/* Account / Google Sign-In Entry Point */}
+          <div className="account-menu-anchor">
+            <button
+              ref={accountBtnRef}
+              type="button"
+              className={`user-profile-btn ${isAuthenticated ? 'signed-in' : ''} ${isAccountMenuOpen ? 'open' : ''}`}
+              title={isAuthenticated && user?.name ? user.name : t.authAccount}
+              aria-label={isAuthenticated && user?.name ? `${t.authAccount}: ${user.name}` : t.authAccount}
+              aria-haspopup="dialog"
+              aria-expanded={isAccountMenuOpen}
+              aria-controls="account-menu-dialog"
+              onClick={toggleAccountMenu}
+              id="btn-account-menu"
+            >
+              {isAuthLoading ? (
+                <Loader2 size={17} className="animate-spin" />
+              ) : isAuthenticated && user ? (
+                showHeaderAvatar ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="header-user-avatar"
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedAvatarUrl(user.avatarUrl)}
+                  />
+                ) : (
+                  <span className="header-user-initial" aria-hidden="true">
+                    {userInitial}
+                  </span>
+                )
+              ) : (
+                <User size={18} />
+              )}
+            </button>
+
+            <AccountMenu triggerRef={accountBtnRef} />
+          </div>
         </div>
       </header>
 

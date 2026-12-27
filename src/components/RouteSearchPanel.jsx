@@ -342,12 +342,7 @@ export default function RouteSearchPanel() {
             >
               <X size={16} />
             </button>
-          ) : (
-            <span className="gps-located-badge" title="Location verified via GPS">
-              <MapPin size={10} />
-              GPS Located
-            </span>
-          )}
+          ) : null}
 
           {/* Autocomplete floating dropdown for From field */}
           {renderAutocompleteDropdown('from')}

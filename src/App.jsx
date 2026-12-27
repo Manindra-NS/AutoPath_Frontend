@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
 import { TransitProvider, useTransit } from './context/TransitContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import Header from './components/Header';
 import Footer from './components/Footer';
 import MapView from './components/MapView';
@@ -9,9 +11,25 @@ import AutoStandsModal from './components/AutoStandsModal';
 import LanguageModal from './components/LanguageModal';
 import PreferencesModal from './components/PreferencesModal';
 import ContributePanel from './components/ContributePanel';
+import ContributeAuthGate from './components/ContributeAuthGate';
 
 function MainApp() {
-  const { activeTab } = useTransit();
+  const { activeTab, setActiveTab, t } = useTransit();
+  const {
+    isAuthenticated,
+    isAuthLoading,
+    requireContributionAuth,
+    postAuthTab,
+    clearPostAuthTab,
+  } = useAuth();
+
+  // Restore intended tab (e.g. 'contribute') after returning from Google OAuth redirect
+  useEffect(() => {
+    if (!isAuthLoading && postAuthTab) {
+      setActiveTab(postAuthTab);
+      clearPostAuthTab();
+    }
+  }, [isAuthLoading, postAuthTab, setActiveTab, clearPostAuthTab]);
 
   return (
     <div className="app-container">
@@ -42,7 +60,18 @@ function MainApp() {
 
         {/* If Contribute mode */}
         {activeTab === 'contribute' && (
-          <ContributePanel />
+          isAuthLoading ? (
+            <section className="contribute-auth-gate" aria-live="polite">
+              <div className="contribute-auth-gate-loading">
+                <Loader2 size={24} className="animate-spin" />
+                <span>{t.authCheckingSession}</span>
+              </div>
+            </section>
+          ) : (requireContributionAuth && !isAuthenticated) ? (
+            <ContributeAuthGate />
+          ) : (
+            <ContributePanel />
+          )
         )}
       </main>
 
@@ -60,7 +89,9 @@ function MainApp() {
 export default function App() {
   return (
     <TransitProvider>
-      <MainApp />
+      <AuthProvider>
+        <MainApp />
+      </AuthProvider>
     </TransitProvider>
   );
 }

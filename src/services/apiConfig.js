@@ -25,6 +25,7 @@ export const ENDPOINTS = {
   stands: '/stands',
   standDetail: (id) => `/stands/${encodeURIComponent(id)}`,
   standRoutes: (id) => `/stands/${encodeURIComponent(id)}/routes`,
+  nearbyAutos: '/discovery/nearby',
 
   // Route searching & corridors endpoints
   searchLocations: '/locations/search',
@@ -34,4 +35,10 @@ export const ENDPOINTS = {
 
   // Community contributions
   contributions: '/contributions',
+
+  // Authentication & session endpoints (backend-managed HttpOnly cookie)
+  authMe: '/auth/me',
+  authGoogle: '/auth/google',
+  authLogout: '/auth/logout',
+  authConfig: '/auth/config',
 };
